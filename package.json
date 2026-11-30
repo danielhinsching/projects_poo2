@@ -1,9 +1,0 @@
-{
-  "name": "financeiro-web",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Tela simples para testar o pacote financeiro no localhost",
-  "scripts": {
-    "start": "python -m interface.servidor_web"
-  }
-}
