@@ -10,6 +10,7 @@ from financeiro.conta import Conta
 from financeiro.extrato import Extrato
 from financeiro.fechamento import Fechamento
 from financeiro.lancamento import Lancamento
+from financeiro.transferencia import Transferencia
 
 PASTA_WEB = Path(__file__).parent / "web"
 PORTA = 3000
@@ -21,6 +22,7 @@ class Estado:
     def __init__(self) -> None:
         self.categorias: list[Categoria] = []
         self.contas: list[Conta] = []
+        self._categoria_transferencia = Categoria("Transferência")
         self.fechados: list[Fechamento] = []
         self.aberto = Fechamento()
 
@@ -63,6 +65,7 @@ class Estado:
                     "categoria": l.categoria.nome,
                     "tipo": l.tipo,
                     "conta": l.conta.nome if l.conta else "",
+                    "transferencia": l.eh_transferencia(),
                 }
                 for l in self.aberto.lancamentos
             ],
@@ -110,6 +113,17 @@ class Estado:
                     f"Conta {conta.nome!r} possui lançamentos e não pode ser apagada"
                 )
             self.contas.remove(conta)
+        elif nome == "transferencia":
+            try:
+                valor = float(dados.get("valor"))
+                data = date.fromisoformat(dados.get("data", ""))
+            except (TypeError, ValueError):
+                raise ValueError("Valor ou data inválidos")
+            origem = self._conta(dados.get("origem", ""))
+            destino = self._conta(dados.get("destino", ""))
+            self.aberto.adicionar_transferencia(
+                Transferencia(origem, destino, valor, data, self._categoria_transferencia)
+            )
         elif nome == "lancamento":
             try:
                 valor = float(dados.get("valor"))

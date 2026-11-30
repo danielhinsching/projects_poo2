@@ -187,3 +187,78 @@ class TestContas:
     def test_remove_conta_inexistente(self) -> None:
         with pytest.raises(ValueError, match="não encontrada"):
             self.estado.acao("remover_conta", {"nome": "Nada"})
+
+
+class TestTransferencia:
+
+    def setup_method(self) -> None:
+        self.estado = Estado()
+        self.estado.acao("conta", {"nome": "Corrente", "saldo_inicial": "1000"})
+        self.estado.acao("conta", {"nome": "Poupança", "saldo_inicial": "200"})
+
+    def transferir(self, **extra: str) -> dict:
+        dados = {"origem": "Corrente", "destino": "Poupança", "valor": "300", "data": "2026-11-10"}
+        return self.estado.acao("transferencia", {**dados, **extra})
+
+    def conta(self, nome: str) -> dict:
+        return next(c for c in self.estado.snapshot()["contas"] if c["nome"] == nome)
+
+    def test_cria_o_par_marcado_como_transferencia(self) -> None:
+        self.transferir()
+        lancs = self.estado.snapshot()["lancamentos"]
+        assert [(l["tipo"], l["conta"], l["transferencia"]) for l in lancs] == [
+            ("debito", "Corrente", True),
+            ("credito", "Poupança", True),
+        ]
+        assert all(l["valor"] == 300.0 for l in lancs)
+
+    def test_previsto_muda_e_saldo_so_depois_de_fechar(self) -> None:
+        self.transferir()
+        assert (self.conta("Corrente")["saldo"], self.conta("Corrente")["previsto"]) == (1000.0, 700.0)
+        assert (self.conta("Poupança")["saldo"], self.conta("Poupança")["previsto"]) == (200.0, 500.0)
+
+        self.estado.acao("fechar", {})
+        assert self.conta("Corrente")["saldo"] == 700.0
+        assert self.conta("Poupança")["saldo"] == 500.0
+
+    def test_periodo_com_transferencia_fica_conciliado(self) -> None:
+        self.transferir()
+        s = self.estado.snapshot()
+        assert s["conciliada"] is True and s["diferenca"] == 0.0
+
+    def test_remover_um_lado_remove_os_dois(self) -> None:
+        self.transferir()
+        self.estado.acao("remover", {"indice": 1})
+        assert self.estado.snapshot()["lancamentos"] == []
+        assert self.conta("Corrente")["previsto"] == 1000.0
+
+    def test_mesma_conta_na_origem_e_no_destino(self) -> None:
+        with pytest.raises(ValueError, match="contas diferentes"):
+            self.transferir(destino="Corrente")
+        assert self.estado.snapshot()["lancamentos"] == []
+
+    def test_conta_inexistente(self) -> None:
+        with pytest.raises(ValueError, match="não encontrada"):
+            self.transferir(origem="Nada")
+
+    @pytest.mark.parametrize("valor", ["0", "-5", "abc", "", "nan", "inf"])
+    def test_valor_invalido(self, valor: str) -> None:
+        with pytest.raises(ValueError):
+            self.transferir(valor=valor)
+        assert self.estado.snapshot()["lancamentos"] == []
+
+    def test_data_invalida(self) -> None:
+        with pytest.raises(ValueError, match="inválidos"):
+            self.transferir(data="2026-13-40")
+
+    def test_conta_com_transferencia_nao_pode_ser_apagada(self) -> None:
+        self.transferir()
+        with pytest.raises(ValueError, match="possui lançamentos"):
+            self.estado.acao("remover_conta", {"nome": "Corrente"})
+
+    def test_extrato_inclui_a_transferencia(self) -> None:
+        self.transferir()
+        self.estado.acao("fechar", {})
+        resumo = self.estado.acao("extrato", {"mes": 11, "ano": 2026})["extrato"]
+        assert resumo["total_lancamentos"] == 2
+        assert resumo["total_debitos"] == resumo["total_creditos"] == 300.0
