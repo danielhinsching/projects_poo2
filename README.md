@@ -34,6 +34,7 @@ projects_poo2/
 │   ├── categoria.py
 │   ├── conta.py
 │   ├── lancamento.py
+│   ├── transferencia.py
 │   ├── fechamento.py
 │   ├── conciliacao.py
 │   └── extrato.py
@@ -76,8 +77,9 @@ projects_poo2/
 | `Categoria` | Classifica lançamentos (Renda, Moradia, Lazer…). Nome obrigatório. |
 | `Conta` | Saldo de uma conta; `creditar` e `debitar` com valor finito e positivo. O saldo só muda por esses métodos (e, na prática, quem chama é o `Fechamento.fechar()`). |
 | `Lancamento` | Um movimento com descrição, valor (finito e > 0, sem `nan`/`inf`), data, categoria, tipo (`Lancamento.DEBITO` ou `Lancamento.CREDITO`) e, opcionalmente, uma `Conta`. O sinal vem do tipo, via `valor_com_sinal()`. É **travado** (`travar()`) quando o fechamento fecha: depois disso, `descricao` e `valor` não mudam mais. |
-| `Fechamento` | Agrupa lançamentos de um período, calcula totais e saldo, e pode ser **fechado**. Ao fechar, impede adicionar/remover lançamentos, trava cada lançamento e aplica o efeito dele na `Conta` (crédito → `creditar`, débito → `debitar`). `saldo_por_conta()` mostra esse efeito antes de fechar, sem aplicar. |
-| `Conciliacao` | Confere se débitos e créditos batem (com precisão de centavos). `validar()` lança erro com mensagem detalhada. Pode ser criada a partir de um `Fechamento`. |
+| `Fechamento` | Agrupa lançamentos de um período, calcula totais e saldo, e pode ser **fechado**. Ao fechar, impede adicionar/remover lançamentos, trava cada lançamento e aplica o efeito dele na `Conta` (crédito → `creditar`, débito → `debitar`). `adicionar_transferencia()` insere os dois lados juntos, e `remover()` de um lado tira o par inteiro. `saldo_por_conta()` mostra esse efeito antes de fechar, sem aplicar. |
+| `Transferencia` | Move dinheiro entre duas contas diferentes: cria um débito na origem e um crédito no destino, com o mesmo valor e a mesma data. `Lancamento.eh_transferencia()` identifica esses lançamentos. |
+| `Conciliacao` | Confere se débitos e créditos batem (com precisão de centavos). `validar()` lança erro com mensagem detalhada. `de_fechamento()` considera **só transferências**. |
 | `Extrato` | Relatório de um mês/ano sobre vários fechamentos: filtra pela data, totaliza, detecta conciliação pendente e gera um `resumo()` em `dict`. |
 
 ## Como rodar
@@ -143,7 +145,7 @@ Como os objetos são referenciados, um lançamento alterado depois do fechamento
 
 - O `Fechamento` sabe **agrupar** lançamentos e somá-los. A `Conciliacao` sabe **conferir** se débitos e créditos batem, com regra de tolerância de centavos e mensagem de erro própria. São motivos diferentes para mudar.
 - A conciliação não depende de um fechamento. Ela recebe duas listas e pode ser usada sobre qualquer conjunto de lançamentos. O `Extrato` aproveita isso e concilia os lançamentos de um mês que vêm de vários fechamentos, algo que um método de `Fechamento` não conseguiria fazer.
-- Para o caso comum existe o atalho `Conciliacao.de_fechamento(fechamento)`, que separa os lançamentos por tipo. O vínculo fica do lado da conciliação, e o `Fechamento` não precisa conhecê-la.
+- Para o caso comum existe o atalho `Conciliacao.de_fechamento(fechamento)`, que separa por tipo os lançamentos **de transferências** (ver decisão 8). O vínculo fica do lado da conciliação, e o `Fechamento` não precisa conhecê-la.
 - O construtor garante que a lista de débitos só tem débitos e a de créditos só tem créditos. É uma invariante que pertence à conciliação, não ao fechamento.
 
 **Comparação com o e-commerce:** é a mesma relação entre `Pedido` e `Pagamento`. O pedido sabe seus itens e seu total, e o pagamento é uma classe separada que trata valor e confirmação. Em ambos os casos, misturar as duas responsabilidades numa só classe a deixaria maior e mais difícil de testar.
@@ -192,3 +194,14 @@ Fechar um período é afirmar "estes números estão fechados". Se `lancamento.v
 ### 7. Por que a conciliação não bloqueia o fechamento?
 
 Fechar e conciliar são perguntas diferentes: "o período acabou?" e "débitos e créditos batem?". Num orçamento real o saldo do mês quase nunca é zero, então exigir a igualdade impediria fechar quase todo período, e o extrato ficaria sempre vazio. A pendência continua visível: a interface mostra o aviso no período aberto e o `Extrato.resumo()` traz `conciliacao_pendente`. Quem precisar de uma conferência rígida chama `Conciliacao.validar()`.
+
+> Com a decisão 8, a conciliação do *fechamento* só olha transferências, então a pendência dele só aparece quando falta um lado. O `Extrato` ainda compara todos os débitos e créditos do mês.
+
+### 8. O que é conciliado agora (só transferências) e por quê
+
+`Conciliacao.de_fechamento()` considera apenas os lançamentos criados por uma `Transferencia`. Receitas e despesas comuns não entram.
+
+- **Segundo o Cap. 6 do material, conciliar é conferir que os "débitos em uma conta batem com os créditos em outra".** Isso descreve movimento *entre contas*: o que sai de uma tem de entrar na outra. Numa transferência isso é uma regra de verdade (o par tem o mesmo valor e a mesma data), e uma divergência indica erro.
+- Uma receita ou despesa comum não tem contrapartida: o salário entra de fora e o mercado sai para fora. Exigir que "bata" com algo não faz sentido, e é o problema das versões anteriores, em que quase todo período aparecia como pendente.
+- A `Transferencia` garante o par ao nascer, e o `Fechamento` o mantém: `adicionar_transferencia()` insere os dois lados juntos, e `remover()` de um lado remove o par inteiro. A pendência só aparece se alguém separar o par por fora (por exemplo, adicionando só `t.debito` com `adicionar()`).
+- Ao fechar, o saldo total das contas não muda: o que a origem perde, o destino ganha.
