@@ -1,8 +1,12 @@
 import math
 from datetime import date
+from typing import TYPE_CHECKING
 
 from financeiro.categoria import Categoria
 from financeiro.conta import Conta
+
+if TYPE_CHECKING:
+    from financeiro.transferencia import Transferencia
 
 
 class Lancamento:
@@ -37,6 +41,7 @@ class Lancamento:
         self._categoria = categoria
         self._tipo = tipo
         self._conta = conta
+        self._transferencia: Transferencia | None = None
 
     @property
     def descricao(self) -> str:
@@ -82,6 +87,19 @@ class Lancamento:
     @property
     def conta(self) -> Conta | None:
         return self._conta
+
+    @property
+    def transferencia(self) -> "Transferencia | None":
+        return self._transferencia
+
+    def eh_transferencia(self) -> bool:
+        return self._transferencia is not None
+
+    def _vincular_transferencia(self, transferencia: "Transferencia") -> None:
+        """Uso interno: só a `Transferencia` que criou o lançamento chama isto."""
+        if self._transferencia is not None:
+            raise ValueError("Lançamento já pertence a uma transferência")
+        self._transferencia = transferencia
 
     @property
     def travado(self) -> bool:
