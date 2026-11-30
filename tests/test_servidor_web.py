@@ -262,3 +262,14 @@ class TestTransferencia:
         resumo = self.estado.acao("extrato", {"mes": 11, "ano": 2026})["extrato"]
         assert resumo["total_lancamentos"] == 2
         assert resumo["total_debitos"] == resumo["total_creditos"] == 300.0
+
+    def test_saldo_insuficiente_na_origem(self) -> None:
+        with pytest.raises(ValueError, match="Saldo insuficiente na conta 'Poupança'"):
+            self.transferir(origem="Poupança", destino="Corrente", valor="200.01")
+        assert self.estado.snapshot()["lancamentos"] == []
+
+    def test_segunda_transferencia_considera_a_primeira(self) -> None:
+        self.transferir(valor="800")
+        with pytest.raises(ValueError, match=r"disponível R\$ 200.00"):
+            self.transferir(valor="300")
+        assert len(self.estado.snapshot()["lancamentos"]) == 2

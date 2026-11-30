@@ -130,7 +130,7 @@ class TestConciliacao:
     # crédito em outra). Receitas e despesas comuns ficam de fora.
 
     def test_de_fechamento_separa_transferencias_por_tipo(self) -> None:
-        t = Transferencia(Conta("A"), Conta("B"), 100.0, date(2026, 11, 5), Categoria("T"))
+        t = Transferencia(Conta("A", 1000.0), Conta("B"), 100.0, date(2026, 11, 5), Categoria("T"))
         fech = Fechamento()
         fech.adicionar_transferencia(t)
         conc = Conciliacao.de_fechamento(fech)
@@ -145,7 +145,7 @@ class TestConciliacao:
         assert conc.esta_conciliada() is True
 
     def test_de_fechamento_misto_so_conta_a_transferencia(self) -> None:
-        t = Transferencia(Conta("A"), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
+        t = Transferencia(Conta("A", 1000.0), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
         fech = Fechamento([self.aluguel, self.bolsa])
         fech.adicionar_transferencia(t)
         conc = Conciliacao.de_fechamento(fech)
@@ -153,7 +153,7 @@ class TestConciliacao:
 
     def test_de_fechamento_transferencia_pela_metade_nao_bate(self) -> None:
         # só um lado no fechamento (adicionado direto, sem adicionar_transferencia)
-        t = Transferencia(Conta("A"), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
+        t = Transferencia(Conta("A", 1000.0), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
         fech = Fechamento([t.debito])
         conc = Conciliacao.de_fechamento(fech)
         assert conc.esta_conciliada() is False

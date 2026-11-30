@@ -190,3 +190,63 @@ class TestTransferencia:
         mensagem = "Conciliação falhou: débitos R$ 300.00 ≠ créditos R$ 0.00 (diferença R$ 300.00)"
         with pytest.raises(ValueError, match=re.escape(mensagem)):
             Conciliacao.de_fechamento(fech).validar()
+
+    # --- saldo suficiente na origem ---
+
+    def test_nao_transfere_mais_do_que_o_saldo(self) -> None:
+        fech = Fechamento()
+        with pytest.raises(ValueError, match="Saldo insuficiente na conta 'Corrente'"):
+            fech.adicionar_transferencia(self._criar(1000.01))
+        assert fech.quantidade() == 0
+
+    def test_mensagem_mostra_disponivel_e_valor(self) -> None:
+        with pytest.raises(ValueError, match=re.escape("disponível R$ 1000.00, transferência de R$ 1500.00")):
+            Fechamento().adicionar_transferencia(self._criar(1500.0))
+
+    def test_transfere_exatamente_o_saldo(self) -> None:
+        fech = Fechamento()
+        fech.adicionar_transferencia(self._criar(1000.0))
+        fech.fechar()
+        assert (self.origem.saldo, self.destino.saldo) == (0.0, 1200.0)
+
+    def test_conta_sem_saldo_nao_transfere(self) -> None:
+        vazia = Conta("Vazia")
+        t = Transferencia(vazia, self.destino, 1.0, self.data, self.categoria)
+        with pytest.raises(ValueError, match="Saldo insuficiente"):
+            Fechamento().adicionar_transferencia(t)
+
+    def test_transferencias_do_mesmo_periodo_somam_o_que_ja_saiu(self) -> None:
+        fech = Fechamento()
+        fech.adicionar_transferencia(self._criar(700.0))
+        with pytest.raises(ValueError, match=r"disponível R\$ 300.00"):
+            fech.adicionar_transferencia(self._criar(400.0))
+        fech.adicionar_transferencia(self._criar(300.0))
+        assert fech.quantidade() == 4
+
+    def test_credito_do_proprio_periodo_conta_como_saldo(self) -> None:
+        fech = Fechamento([
+            Lancamento("Salário", 500.0, self.data, self.categoria, Lancamento.CREDITO, self.origem)
+        ])
+        fech.adicionar_transferencia(self._criar(1400.0))  # 1000 + 500 de crédito pendente
+        with pytest.raises(ValueError, match="Saldo insuficiente"):
+            fech.adicionar_transferencia(self._criar(200.0))
+
+    def test_saldo_so_e_liberado_depois_de_fechar_o_periodo_anterior(self) -> None:
+        primeiro = Fechamento()
+        primeiro.adicionar_transferencia(self._criar(1000.0))
+        primeiro.fechar()
+        with pytest.raises(ValueError, match="Saldo insuficiente"):
+            Fechamento().adicionar_transferencia(self._criar(1.0))
+
+    def test_nao_fecha_se_remover_o_credito_que_sustentava_a_transferencia(self) -> None:
+        salario = Lancamento(
+            "Salário", 500.0, self.data, self.categoria, Lancamento.CREDITO, self.origem
+        )
+        fech = Fechamento([salario])
+        fech.adicionar_transferencia(self._criar(1400.0))
+        fech.remover(salario)
+        with pytest.raises(ValueError, match=r"ficaria com R\$ -400.00"):
+            fech.fechar()
+        assert fech.fechado is False
+        assert self.origem.saldo == 1000.0
+        assert not any(l.travado for l in fech.lancamentos)

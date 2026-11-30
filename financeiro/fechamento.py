@@ -34,6 +34,13 @@ class Fechamento:
             raise ValueError("Só é possível adicionar objetos Transferencia")
         if any(self._contem(l) for l in transferencia.lancamentos):
             raise ValueError("Transferência já está neste fechamento")
+        origem = transferencia.origem
+        disponivel = round(origem.saldo + self.saldo_por_conta().get(origem, 0.0), 2)
+        if transferencia.valor > disponivel:
+            raise ValueError(
+                f"Saldo insuficiente na conta {origem.nome!r}: "
+                f"disponível R$ {disponivel:.2f}, transferência de R$ {transferencia.valor:.2f}"
+            )
         for lancamento in transferencia.lancamentos:
             self._lancamentos.append(lancamento)
 
@@ -77,6 +84,7 @@ class Fechamento:
     def fechar(self) -> None:
         if self._fechado:
             raise ValueError("Fechamento já foi fechado")
+        self._verificar_saldo_das_origens()
         for lancamento in self._lancamentos:
             if lancamento.travado:
                 continue  # já foi aplicado por outro fechamento: não duplica o efeito
@@ -89,6 +97,19 @@ class Fechamento:
             else:
                 conta.creditar(lancamento.valor)
         self._fechado = True
+
+    def _verificar_saldo_das_origens(self) -> None:
+        """Impede fechar se, por edições posteriores, uma conta de origem ficaria negativa."""
+        efeito = self.saldo_por_conta()
+        for lancamento in self._lancamentos:
+            conta = lancamento.conta
+            if lancamento.eh_transferencia() and lancamento.eh_debito() and conta is not None:
+                final = round(conta.saldo + efeito.get(conta, 0.0), 2)
+                if final < 0:
+                    raise ValueError(
+                        f"Saldo insuficiente na conta {conta.nome!r}: "
+                        f"ficaria com R$ {final:.2f} após o fechamento"
+                    )
 
     def _verificar_aberto(self) -> None:
         if self._fechado:

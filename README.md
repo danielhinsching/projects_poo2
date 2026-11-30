@@ -205,3 +205,11 @@ Fechar e conciliar são perguntas diferentes: "o período acabou?" e "débitos e
 - Uma receita ou despesa comum não tem contrapartida: o salário entra de fora e o mercado sai para fora. Exigir que "bata" com algo não faz sentido, e é o problema das versões anteriores, em que quase todo período aparecia como pendente.
 - A `Transferencia` garante o par ao nascer, e o `Fechamento` o mantém: `adicionar_transferencia()` insere os dois lados juntos, e `remover()` de um lado remove o par inteiro. A pendência só aparece se alguém separar o par por fora (por exemplo, adicionando só `t.debito` com `adicionar()`).
 - Ao fechar, o saldo total das contas não muda: o que a origem perde, o destino ganha.
+
+### 9. Uma transferência exige saldo suficiente na origem
+
+- `Fechamento.adicionar_transferencia()` recusa a transferência se o valor passar do saldo **disponível** da conta de origem, com `ValueError("Saldo insuficiente na conta ...: disponível R$ X, transferência de R$ Y")`.
+- O disponível é o saldo real **mais o efeito dos lançamentos já presentes no período aberto**. Assim, duas transferências seguidas da mesma conta somam o que já saiu, e um crédito pendente na própria conta conta como saldo.
+- O saldo real só muda no fechamento (decisão 5), então a conta gasta no período aberto só "volta" depois de fechar o período anterior.
+- O `fechar()` confere de novo: se alguém removeu o crédito que sustentava uma transferência, o fechamento é recusado antes de aplicar qualquer coisa.
+- A regra vale só para transferências. Despesas comuns continuam podendo deixar a conta negativa.
