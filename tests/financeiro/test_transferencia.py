@@ -163,3 +163,30 @@ class TestTransferencia:
         fech.fechar()
         with pytest.raises(ValueError, match="período fechado"):
             t.debito.valor = 1.0
+
+    # --- conciliação ---
+
+    def test_fechamento_so_com_receitas_e_despesas_fica_conciliado(self) -> None:
+        fech = Fechamento([
+            Lancamento("Salário", 1000.0, self.data, self.categoria, Lancamento.CREDITO),
+            Lancamento("Aluguel", 400.0, self.data, self.categoria, Lancamento.DEBITO),
+        ])
+        assert Conciliacao.de_fechamento(fech).esta_conciliada() is True
+        Conciliacao.de_fechamento(fech).validar()  # não lança erro
+
+    def test_fechamento_com_transferencia_fica_conciliado(self) -> None:
+        fech = Fechamento([
+            Lancamento("Salário", 1000.0, self.data, self.categoria, Lancamento.CREDITO),
+        ])
+        fech.adicionar_transferencia(self._criar(300.0))
+        conc = Conciliacao.de_fechamento(fech)
+        assert conc.total_debitos() == conc.total_creditos() == 300.0
+        assert conc.esta_conciliada() is True
+        conc.validar()
+
+    def test_transferencia_incompleta_nao_concilia(self) -> None:
+        t = self._criar(300.0)
+        fech = Fechamento([t.debito])
+        mensagem = "Conciliação falhou: débitos R$ 300.00 ≠ créditos R$ 0.00 (diferença R$ 300.00)"
+        with pytest.raises(ValueError, match=re.escape(mensagem)):
+            Conciliacao.de_fechamento(fech).validar()

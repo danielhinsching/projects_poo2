@@ -74,11 +74,12 @@ class TestEstado:
 
     # --- conciliação e fechamento ---
 
-    def test_snapshot_mostra_pendencia(self) -> None:
+    def test_despesa_comum_nao_gera_pendencia_de_conciliacao(self) -> None:
+        # a conciliação do fechamento só considera transferências
         self.estado.acao("lancamento", lancamento(valor="100"))
         s = self.estado.snapshot()
-        assert s["conciliada"] is False
-        assert s["diferenca"] == 100.0
+        assert s["conciliada"] is True
+        assert s["diferenca"] == 0.0
 
     def test_fecha_periodo_mesmo_nao_conciliado(self) -> None:
         self.estado.acao("lancamento", lancamento(valor="100"))

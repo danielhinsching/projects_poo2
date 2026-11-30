@@ -14,7 +14,9 @@ class Conciliacao:
     def de_fechamento(cls, fechamento: Fechamento) -> "Conciliacao":
         if not isinstance(fechamento, Fechamento):
             raise ValueError("de_fechamento espera um Fechamento")
-        lancamentos = fechamento.lancamentos
+        # Só transferências entram: elas têm um débito numa conta que deve bater com o
+        # crédito em outra. Receitas e despesas comuns não têm contrapartida para conferir.
+        lancamentos = [l for l in fechamento.lancamentos if l.eh_transferencia()]
         debitos = [l for l in lancamentos if l.eh_debito()]
         creditos = [l for l in lancamentos if l.eh_credito()]
         return cls(debitos, creditos)

@@ -80,9 +80,10 @@ class TestFluxoFinanceiro:
         with pytest.raises(ValueError, match="fechado"):
             segunda.remover(self.bolsa_dezembro)
 
-        # cada quinzena isolada não concilia...
-        assert Conciliacao.de_fechamento(primeira).esta_conciliada() is False
-        assert Conciliacao.de_fechamento(segunda).esta_conciliada() is False
+        # a conciliação do fechamento só olha transferências; aqui não há nenhuma,
+        # então cada quinzena fica conciliada mesmo com débitos ≠ créditos
+        assert Conciliacao.de_fechamento(primeira).esta_conciliada() is True
+        assert Conciliacao.de_fechamento(segunda).esta_conciliada() is True
 
         # ...mas o mês de novembro, sem o lançamento de dezembro, fecha certinho
         extrato = Extrato(11, 2026, [primeira, segunda])

@@ -4,8 +4,10 @@ from datetime import date
 import pytest
 from financeiro.categoria import Categoria
 from financeiro.conciliacao import Conciliacao
+from financeiro.conta import Conta
 from financeiro.fechamento import Fechamento
 from financeiro.lancamento import Lancamento
+from financeiro.transferencia import Transferencia
 
 
 class TestConciliacao:
@@ -124,17 +126,38 @@ class TestConciliacao:
 
     # --- de_fechamento ---
 
-    def test_de_fechamento_separa_por_tipo(self) -> None:
-        fech = Fechamento([self.aluguel, self.bolsa, self.luz, self.aulas])
+    # A conciliação de um Fechamento considera SÓ transferências (débito numa conta,
+    # crédito em outra). Receitas e despesas comuns ficam de fora.
+
+    def test_de_fechamento_separa_transferencias_por_tipo(self) -> None:
+        t = Transferencia(Conta("A"), Conta("B"), 100.0, date(2026, 11, 5), Categoria("T"))
+        fech = Fechamento()
+        fech.adicionar_transferencia(t)
         conc = Conciliacao.de_fechamento(fech)
-        assert conc.debitos == [self.aluguel, self.luz]
-        assert conc.creditos == [self.bolsa, self.aulas]
+        assert conc.debitos == [t.debito]
+        assert conc.creditos == [t.credito]
         assert conc.esta_conciliada() is True
 
-    def test_de_fechamento_nao_batendo(self) -> None:
-        fech = Fechamento([self.aluguel, self.luz, self.bolsa])
+    def test_de_fechamento_ignora_receitas_e_despesas_comuns(self) -> None:
+        fech = Fechamento([self.aluguel, self.luz, self.bolsa])  # 150 débitos x 100 créditos
+        conc = Conciliacao.de_fechamento(fech)
+        assert conc.debitos == [] and conc.creditos == []
+        assert conc.esta_conciliada() is True
+
+    def test_de_fechamento_misto_so_conta_a_transferencia(self) -> None:
+        t = Transferencia(Conta("A"), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
+        fech = Fechamento([self.aluguel, self.bolsa])
+        fech.adicionar_transferencia(t)
+        conc = Conciliacao.de_fechamento(fech)
+        assert conc.total_debitos() == conc.total_creditos() == 70.0
+
+    def test_de_fechamento_transferencia_pela_metade_nao_bate(self) -> None:
+        # só um lado no fechamento (adicionado direto, sem adicionar_transferencia)
+        t = Transferencia(Conta("A"), Conta("B"), 70.0, date(2026, 11, 5), Categoria("T"))
+        fech = Fechamento([t.debito])
         conc = Conciliacao.de_fechamento(fech)
         assert conc.esta_conciliada() is False
+        assert conc.diferenca() == 70.0
 
     def test_de_fechamento_vazio(self) -> None:
         conc = Conciliacao.de_fechamento(Fechamento())
