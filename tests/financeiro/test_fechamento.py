@@ -155,3 +155,31 @@ class TestFechamento:
         fech = Fechamento()
         with pytest.raises(AttributeError):
             fech.fechado = True
+
+    # --- travamento dos lançamentos ao fechar ---
+
+    def test_fechar_trava_os_lancamentos(self) -> None:
+        fech = Fechamento([self.aluguel, self.bolsa])
+        assert not self.aluguel.travado
+        fech.fechar()
+        assert self.aluguel.travado and self.bolsa.travado
+
+    def test_editar_valor_depois_de_fechar_lanca_erro_e_total_nao_muda(self) -> None:
+        fech = Fechamento([self.aluguel, self.bolsa])
+        fech.fechar()
+        with pytest.raises(ValueError, match="período fechado"):
+            self.aluguel.valor = 999.0
+        assert fech.total_debitos() == 900.0
+        assert fech.saldo() == -200.0
+
+    def test_editar_descricao_depois_de_fechar_lanca_erro(self) -> None:
+        fech = Fechamento([self.aluguel])
+        fech.fechar()
+        with pytest.raises(ValueError, match="período fechado"):
+            self.aluguel.descricao = "Outro"
+        assert self.aluguel.descricao == "Aluguel"
+
+    def test_lancamento_continua_editavel_enquanto_aberto(self) -> None:
+        fech = Fechamento([self.aluguel])
+        self.aluguel.valor = 800.0
+        assert fech.total_debitos() == 800.0

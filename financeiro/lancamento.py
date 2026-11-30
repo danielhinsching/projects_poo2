@@ -21,6 +21,7 @@ class Lancamento:
             raise ValueError("Data do lançamento deve ser um datetime.date")
         if not isinstance(categoria, Categoria):
             raise ValueError("Categoria do lançamento deve ser uma Categoria")
+        self._travado = False
         self.descricao = descricao
         self.valor = valor
         self._data = data
@@ -33,6 +34,7 @@ class Lancamento:
 
     @descricao.setter
     def descricao(self, valor: str) -> None:
+        self._verificar_editavel()
         if not isinstance(valor, str) or not valor.strip():
             raise ValueError("Descrição do lançamento não pode ser vazia")
         self._descricao = valor.strip()
@@ -43,6 +45,7 @@ class Lancamento:
 
     @valor.setter
     def valor(self, valor: float) -> None:
+        self._verificar_editavel()
         if (
             not isinstance(valor, (int, float))
             or isinstance(valor, bool)
@@ -65,6 +68,20 @@ class Lancamento:
     @property
     def tipo(self) -> str:
         return self._tipo
+
+    @property
+    def travado(self) -> bool:
+        return self._travado
+
+    def travar(self) -> None:
+        """Congela descrição e valor. Chamado por `Fechamento.fechar()`; não há volta."""
+        self._travado = True
+
+    def _verificar_editavel(self) -> None:
+        if self._travado:
+            raise ValueError(
+                "Lançamento pertence a um período fechado e não pode ser alterado"
+            )
 
     def eh_debito(self) -> bool:
         return self._tipo == self.DEBITO

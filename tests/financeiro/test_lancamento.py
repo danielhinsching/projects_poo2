@@ -99,3 +99,24 @@ class TestLancamento:
     def test_valor_de_tipo_invalido(self, valor: object) -> None:
         with pytest.raises(ValueError):
             Lancamento("Aluguel", valor, self.data, self.moradia, Lancamento.DEBITO)
+
+    # --- travamento ---
+
+    def test_novo_lancamento_nao_esta_travado(self) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        assert lanc.travado is False
+
+    def test_travado_rejeita_alteracao_de_valor_e_descricao(self) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        lanc.travar()
+        assert lanc.travado is True
+        with pytest.raises(ValueError, match="período fechado"):
+            lanc.valor = 1.0
+        with pytest.raises(ValueError, match="período fechado"):
+            lanc.descricao = "Outro"
+        assert (lanc.valor, lanc.descricao) == (900.0, "Aluguel")
+
+    def test_travado_continua_legivel(self) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        lanc.travar()
+        assert lanc.valor_com_sinal() == -900.0

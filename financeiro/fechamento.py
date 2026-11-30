@@ -48,6 +48,8 @@ class Fechamento:
     def fechar(self) -> None:
         if self._fechado:
             raise ValueError("Fechamento já foi fechado")
+        for lancamento in self._lancamentos:
+            lancamento.travar()
         self._fechado = True
 
     def _verificar_aberto(self) -> None:
