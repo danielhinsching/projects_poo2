@@ -1,5 +1,6 @@
 from financeiro.conta import Conta
 from financeiro.lancamento import Lancamento
+from financeiro.transferencia import Transferencia
 
 
 class Fechamento:
@@ -26,13 +27,31 @@ class Fechamento:
             raise ValueError("Lançamento já está neste fechamento")
         self._lancamentos.append(lancamento)
 
-    def remover(self, lancamento: Lancamento) -> None:
+    def adicionar_transferencia(self, transferencia: Transferencia) -> None:
+        """Adiciona os dois lados da transferência juntos (ou nenhum)."""
         self._verificar_aberto()
-        for indice, item in enumerate(self._lancamentos):
-            if item is lancamento:
-                del self._lancamentos[indice]
-                return
-        raise ValueError("Lançamento não encontrado neste fechamento")
+        if not isinstance(transferencia, Transferencia):
+            raise ValueError("Só é possível adicionar objetos Transferencia")
+        if any(self._contem(l) for l in transferencia.lancamentos):
+            raise ValueError("Transferência já está neste fechamento")
+        for lancamento in transferencia.lancamentos:
+            self._lancamentos.append(lancamento)
+
+    def remover(self, lancamento: Lancamento) -> None:
+        """Remove o lançamento; se for de uma transferência, remove o par inteiro."""
+        self._verificar_aberto()
+        if not self._contem(lancamento):
+            raise ValueError("Lançamento não encontrado neste fechamento")
+        alvos = (
+            lancamento.transferencia.lancamentos if lancamento.eh_transferencia()
+            else (lancamento,)
+        )
+        self._lancamentos = [
+            item for item in self._lancamentos if not any(item is alvo for alvo in alvos)
+        ]
+
+    def _contem(self, lancamento: Lancamento) -> bool:
+        return any(item is lancamento for item in self._lancamentos)
 
     def quantidade(self) -> int:
         return len(self._lancamentos)

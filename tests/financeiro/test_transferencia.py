@@ -88,3 +88,78 @@ class TestTransferencia:
             Transferencia(self.origem, self.destino, 10.0, "2026-11-10", self.categoria)
         with pytest.raises(ValueError, match="Categoria"):
             Transferencia(self.origem, self.destino, 10.0, self.data, "x")
+
+    # --- no Fechamento ---
+
+    def test_adicionar_transferencia_adiciona_os_dois_lados(self) -> None:
+        t = self._criar()
+        fech = Fechamento()
+        fech.adicionar_transferencia(t)
+        assert fech.quantidade() == 2
+        assert fech.lancamentos == [t.debito, t.credito]
+
+    def test_adicionar_transferencia_duplicada(self) -> None:
+        t = self._criar()
+        fech = Fechamento()
+        fech.adicionar_transferencia(t)
+        with pytest.raises(ValueError, match="já está"):
+            fech.adicionar_transferencia(t)
+        assert fech.quantidade() == 2
+
+    def test_adicionar_transferencia_invalida(self) -> None:
+        with pytest.raises(ValueError, match="Transferencia"):
+            Fechamento().adicionar_transferencia("x")
+
+    def test_adicionar_transferencia_em_fechamento_fechado(self) -> None:
+        fech = Fechamento()
+        fech.fechar()
+        with pytest.raises(ValueError, match="fechado"):
+            fech.adicionar_transferencia(self._criar())
+
+    @pytest.mark.parametrize("lado", ["debito", "credito"])
+    def test_remover_um_lado_remove_os_dois(self, lado: str) -> None:
+        t = self._criar()
+        fech = Fechamento()
+        fech.adicionar_transferencia(t)
+        fech.remover(getattr(t, lado))
+        assert fech.quantidade() == 0
+
+    def test_remover_transferencia_preserva_os_outros_lancamentos(self) -> None:
+        t = self._criar()
+        mercado = Lancamento("Mercado", 50.0, self.data, self.categoria, Lancamento.DEBITO)
+        fech = Fechamento([mercado])
+        fech.adicionar_transferencia(t)
+        fech.remover(t.credito)
+        assert fech.lancamentos == [mercado]
+
+    def test_remover_lancamento_comum_nao_afeta_transferencia(self) -> None:
+        t = self._criar()
+        mercado = Lancamento("Mercado", 50.0, self.data, self.categoria, Lancamento.DEBITO)
+        fech = Fechamento([mercado])
+        fech.adicionar_transferencia(t)
+        fech.remover(mercado)
+        assert fech.lancamentos == [t.debito, t.credito]
+
+    def test_remover_transferencia_que_nao_esta_no_fechamento(self) -> None:
+        with pytest.raises(ValueError, match="não encontrado"):
+            Fechamento().remover(self._criar().debito)
+
+    def test_fechar_move_o_dinheiro_entre_as_contas(self) -> None:
+        total_antes = self.origem.saldo + self.destino.saldo
+        fech = Fechamento()
+        fech.adicionar_transferencia(self._criar(300.0))
+        assert fech.saldo_por_conta() == {self.origem: -300.0, self.destino: 300.0}
+        assert (self.origem.saldo, self.destino.saldo) == (1000.0, 200.0)
+
+        fech.fechar()
+        assert self.origem.saldo == 700.0
+        assert self.destino.saldo == 500.0
+        assert self.origem.saldo + self.destino.saldo == total_antes
+
+    def test_transferencia_fechada_nao_pode_ser_editada(self) -> None:
+        t = self._criar()
+        fech = Fechamento()
+        fech.adicionar_transferencia(t)
+        fech.fechar()
+        with pytest.raises(ValueError, match="período fechado"):
+            t.debito.valor = 1.0
