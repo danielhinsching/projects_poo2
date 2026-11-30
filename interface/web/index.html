@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Financeiro</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --tx:#1c2430; --mut:#6b7686; --bd:#e2e6ee; --ac:#3b5bdb; --ok:#2f9e44; --er:#e03131; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px system-ui,sans-serif; background:var(--bg); color:var(--tx); }
+  header { padding:20px 24px; font-size:20px; font-weight:700; }
+  main { max-width:1000px; margin:0 auto; padding:0 16px 40px; display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:16px; }
+  .full { grid-column:1/-1; }
+  h2 { margin:0 0 12px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  form { display:grid; gap:8px; }
+  input, select, button { font:inherit; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; }
+  button { background:var(--ac); color:#fff; border:0; cursor:pointer; }
+  button.sec { background:#e8ecf5; color:var(--tx); }
+  button.x { background:none; color:var(--er); padding:2px 8px; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .totais { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+  .totais b { display:block; font-size:20px; margin-top:4px; }
+  .deb { color:var(--er); } .cred { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; }
+  td, th { padding:8px 4px; border-bottom:1px solid var(--bd); text-align:left; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:#eef1f8; }
+  .vazio { color:var(--mut); padding:8px 0; }
+  .status { padding:8px 12px; border-radius:8px; margin-bottom:12px; }
+  .status.ok { background:#e6f6ea; color:var(--ok); } .status.pend { background:#fdecec; color:var(--er); }
+  #msg { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); padding:10px 18px; border-radius:10px; color:#fff; display:none; }
+  #msg.erro { background:var(--er); } #msg.ok { background:var(--ok); }
+  pre { margin:8px 0 0; background:#f4f6fa; padding:10px; border-radius:8px; overflow:auto; }
+  @media (max-width:700px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>Financeiro</header>
+<main>
+  <section class="card">
+    <h2>Nova categoria</h2>
+    <form id="f-cat" class="row">
+      <input name="nome" placeholder="Ex.: Mercado" required>
+      <button style="flex:0 0 auto">Adicionar</button>
+    </form>
+    <div id="cats" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Novo lançamento</h2>
+    <form id="f-lan">
+      <input name="descricao" placeholder="Descrição" required>
+      <div class="row">
+        <input name="valor" type="number" step="0.01" placeholder="Valor" required>
+        <input name="data" type="date" required>
+      </div>
+      <div class="row">
+        <select name="categoria" id="sel-cat" required></select>
+        <select name="tipo"><option value="debito">Débito</option><option value="credito">Crédito</option></select>
+      </div>
+      <button>Registrar</button>
+    </form>
+  </section>
+
+  <section class="card full">
+    <h2>Período aberto</h2>
+    <div class="totais">
+      <div>Débitos<b class="deb" id="t-deb"></b></div>
+      <div>Créditos<b class="cred" id="t-cred"></b></div>
+      <div>Saldo<b id="t-saldo"></b></div>
+    </div>
+    <div id="status" class="status" style="margin-top:12px"></div>
+    <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th></th></tr></thead><tbody id="lista"></tbody></table>
+    <div class="row" style="margin-top:12px"><button id="fechar">Fechar período</button></div>
+  </section>
+
+  <section class="card full">
+    <h2>Extrato (períodos fechados: <span id="n-fech">0</span>)</h2>
+    <form id="f-ext" class="row">
+      <input name="mes" type="number" min="1" max="12" placeholder="Mês" required>
+      <input name="ano" type="number" placeholder="Ano" required>
+      <button class="sec">Consultar</button>
+    </form>
+    <pre id="ext" hidden></pre>
+  </section>
+</main>
+<div id="msg"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const brl = (v) => v.toLocaleString("pt-BR", { style:"currency", currency:"BRL" });
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+function aviso(texto, tipo) {
+  const m = $("#msg"); m.textContent = texto; m.className = tipo; m.style.display = "block";
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => m.style.display = "none", 3500);
+}
+
+async function api(caminho, corpo) {
+  const r = await fetch("/api/" + caminho, corpo === undefined ? {} :
+    { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(corpo) });
+  const d = await r.json();
+  if (!r.ok) { aviso("❌ " + d.erro, "erro"); return null; }
+  return d;
+}
+
+function render(e) {
+  $("#cats").innerHTML = e.categorias.length
+    ? e.categorias.map((c) => `<span class="tag">${esc(c)} <button class="x" data-cat="${esc(c)}" title="Apagar categoria">✕</button></span> `).join("")
+    : '<div class="vazio">Nenhuma categoria ainda.</div>';
+  $("#sel-cat").innerHTML = e.categorias.map((c) => `<option>${esc(c)}</option>`).join("");
+  $("#t-deb").textContent = brl(e.total_debitos);
+  $("#t-cred").textContent = brl(e.total_creditos);
+  $("#t-saldo").textContent = brl(e.saldo);
+  const st = $("#status");
+  st.className = "status " + (e.conciliada ? "ok" : "pend");
+  st.textContent = e.conciliada ? " Conciliado (débitos = créditos)"
+    : `Não conciliado — diferença de ${brl(Math.abs(e.diferenca))}`;
+  $("#lista").innerHTML = e.lancamentos.length
+    ? e.lancamentos.map((l, i) => `<tr><td>${l.data.split("-").reverse().join("/")}</td><td>${esc(l.descricao)}</td>
+        <td><span class="tag">${esc(l.categoria)}</span></td>
+        <td class="${l.tipo === "debito" ? "deb" : "cred"}">${l.tipo === "debito" ? "−" : "+"}${brl(l.valor)}</td>
+        <td><button class="x" data-i="${i}">✕</button></td></tr>`).join("")
+    : '<tr><td colspan="5" class="vazio">Sem lançamentos.</td></tr>';
+  $("#n-fech").textContent = e.fechamentos;
+}
+
+async function enviar(caminho, corpo, ok) {
+  const d = await api(caminho, corpo);
+  if (!d) return null;
+  render(d); if (ok) aviso(ok, "ok"); return d;
+}
+
+$("#f-cat").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (await enviar("categoria", Object.fromEntries(new FormData(ev.target)), "Categoria criada")) ev.target.reset();
+};
+$("#f-lan").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const categoria = form.categoria.value;
+  if (await enviar("lancamento", Object.fromEntries(new FormData(form)), "Lançamento registrado")) {
+    form.reset(); form.categoria.value = categoria;
+  }
+};
+$("#cats").onclick = (ev) => {
+  const nome = ev.target.dataset.cat;
+  if (nome !== undefined) enviar("remover_categoria", { nome }, "Categoria apagada");
+};
+$("#lista").onclick = (ev) => {
+  const i = ev.target.dataset.i;
+  if (i !== undefined) enviar("remover", { indice: Number(i) }, "Removido");
+};
+$("#fechar").onclick = () => enviar("fechar", {}, "Período fechado");
+$("#f-ext").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const d = await enviar("extrato", Object.fromEntries(new FormData(ev.target)));
+  if (d) { $("#ext").hidden = false; $("#ext").textContent = JSON.stringify(d.extrato, null, 2); }
+};
+
+api("estado").then((e) => e && render(e));
+</script>
+</body>
+</html>
