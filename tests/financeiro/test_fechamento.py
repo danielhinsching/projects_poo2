@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from financeiro.categoria import Categoria
+from financeiro.conta import Conta
 from financeiro.fechamento import Fechamento
 from financeiro.lancamento import Lancamento
 
@@ -183,3 +184,62 @@ class TestFechamento:
         fech = Fechamento([self.aluguel])
         self.aluguel.valor = 800.0
         assert fech.total_debitos() == 800.0
+
+    # --- contas ---
+
+    def _com_conta(self, conta: Conta) -> tuple[Lancamento, Lancamento]:
+        dia = date(2026, 11, 5)
+        renda, moradia = Categoria("Renda"), Categoria("Moradia")
+        return (
+            Lancamento("Bolsa", 700.0, dia, renda, Lancamento.CREDITO, conta),
+            Lancamento("Aluguel", 300.0, dia, moradia, Lancamento.DEBITO, conta),
+        )
+
+    def test_saldo_da_conta_nao_muda_antes_de_fechar(self) -> None:
+        conta = Conta("Nubank", 100.0)
+        fech = Fechamento(list(self._com_conta(conta)))
+        assert conta.saldo == 100.0
+        assert fech.saldo_por_conta() == {conta: 400.0}
+        assert conta.saldo == 100.0
+
+    def test_fechar_aplica_creditos_e_debitos_na_conta(self) -> None:
+        conta = Conta("Nubank", 100.0)
+        fech = Fechamento(list(self._com_conta(conta)))
+        fech.fechar()
+        assert conta.saldo == 500.0
+
+    def test_fechar_separa_por_conta(self) -> None:
+        nubank, carteira = Conta("Nubank"), Conta("Carteira", 50.0)
+        dia = date(2026, 11, 5)
+        cat = Categoria("Geral")
+        fech = Fechamento([
+            Lancamento("Salário", 1000.0, dia, cat, Lancamento.CREDITO, nubank),
+            Lancamento("Lanche", 20.0, dia, cat, Lancamento.DEBITO, carteira),
+        ])
+        fech.fechar()
+        assert (nubank.saldo, carteira.saldo) == (1000.0, 30.0)
+
+    def test_lancamento_sem_conta_nao_quebra_o_fechamento(self) -> None:
+        fech = Fechamento([self.aluguel, self.bolsa])
+        assert fech.saldo_por_conta() == {}
+        fech.fechar()
+        assert fech.fechado is True
+
+    def test_fechar_duas_vezes_nao_aplica_duas_vezes(self) -> None:
+        conta = Conta("Nubank")
+        fech = Fechamento(list(self._com_conta(conta)))
+        fech.fechar()
+        with pytest.raises(ValueError):
+            fech.fechar()
+        assert conta.saldo == 400.0
+
+    def test_lancamento_em_dois_fechamentos_so_afeta_a_conta_uma_vez(self) -> None:
+        conta = Conta("Nubank")
+        bolsa, _ = self._com_conta(conta)
+        primeiro, segundo = Fechamento([bolsa]), Fechamento([bolsa])
+        primeiro.fechar()
+        segundo.fechar()
+        assert conta.saldo == 700.0
+
+    def test_fechamento_vazio_nao_altera_contas(self) -> None:
+        Fechamento().fechar()

@@ -2,6 +2,7 @@ import math
 from datetime import date
 
 from financeiro.categoria import Categoria
+from financeiro.conta import Conta
 
 
 class Lancamento:
@@ -11,7 +12,13 @@ class Lancamento:
     TIPOS = (DEBITO, CREDITO)
 
     def __init__(
-        self, descricao: str, valor: float, data: date, categoria: Categoria, tipo: str
+        self,
+        descricao: str,
+        valor: float,
+        data: date,
+        categoria: Categoria,
+        tipo: str,
+        conta: Conta | None = None,
     ) -> None:
         if tipo not in self.TIPOS:
             raise ValueError(
@@ -21,12 +28,15 @@ class Lancamento:
             raise ValueError("Data do lançamento deve ser um datetime.date")
         if not isinstance(categoria, Categoria):
             raise ValueError("Categoria do lançamento deve ser uma Categoria")
+        if conta is not None and not isinstance(conta, Conta):
+            raise ValueError("Conta do lançamento deve ser uma Conta")
         self._travado = False
         self.descricao = descricao
         self.valor = valor
         self._data = data
         self._categoria = categoria
         self._tipo = tipo
+        self._conta = conta
 
     @property
     def descricao(self) -> str:
@@ -68,6 +78,10 @@ class Lancamento:
     @property
     def tipo(self) -> str:
         return self._tipo
+
+    @property
+    def conta(self) -> Conta | None:
+        return self._conta
 
     @property
     def travado(self) -> bool:

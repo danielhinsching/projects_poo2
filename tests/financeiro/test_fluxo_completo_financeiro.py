@@ -18,15 +18,18 @@ class TestFluxoFinanceiro:
         self.alimentacao = Categoria("Alimentação")
         self.lazer = Categoria("Lazer")
 
-        # 1ª quinzena de novembro/2026
+        self.conta = Conta("Conta corrente", 500.0)
+
+        # 1ª quinzena de novembro/2026 (ligada à conta corrente)
         self.bolsa = Lancamento(
-            "Bolsa de pesquisa", 1200.0, date(2026, 11, 5), self.renda, Lancamento.CREDITO
+            "Bolsa de pesquisa", 1200.0, date(2026, 11, 5), self.renda, Lancamento.CREDITO,
+            self.conta,
         )
         self.aluguel = Lancamento(
-            "Aluguel", 1100.0, date(2026, 11, 5), self.moradia, Lancamento.DEBITO
+            "Aluguel", 1100.0, date(2026, 11, 5), self.moradia, Lancamento.DEBITO, self.conta
         )
         self.mercado_1 = Lancamento(
-            "Mercado", 400.0, date(2026, 11, 8), self.alimentacao, Lancamento.DEBITO
+            "Mercado", 400.0, date(2026, 11, 8), self.alimentacao, Lancamento.DEBITO, self.conta
         )
 
         # 2ª quinzena de novembro/2026
@@ -130,18 +133,17 @@ class TestFluxoFinanceiro:
         with pytest.raises(ValueError, match=re.escape(mensagem)):
             extrato.conciliacao().validar()
 
-    def test_conta_acompanha_os_lancamentos_do_extrato(self) -> None:
+    def test_conta_e_atualizada_no_fechamento(self) -> None:
         primeira, segunda = self._montar_fechamentos()
+
+        # antes de fechar, a conta não muda; o efeito do período é só uma previsão
+        assert self.conta.saldo == 500.0
+        assert primeira.saldo_por_conta() == {self.conta: -300.0}
+        assert segunda.saldo_por_conta() == {}  # lançamentos da 2ª quinzena não têm conta
+
         primeira.fechar()
+        assert self.conta.saldo == 200.0  # 500 + 1200 - 1100 - 400
+        assert self.conta.saldo == 500.0 + primeira.saldo()
+
         segunda.fechar()
-        extrato = Extrato(11, 2026, [primeira, segunda])
-
-        conta = Conta("Conta corrente", 500.0)
-        for lancamento in extrato.lancamentos:
-            if lancamento.eh_credito():
-                conta.creditar(lancamento.valor)
-            else:
-                conta.debitar(lancamento.valor)
-
-        assert conta.saldo == 500.0 + extrato.saldo_final()
-        assert conta.saldo == 500.0
+        assert self.conta.saldo == 200.0  # sem conta nos lançamentos, nada muda

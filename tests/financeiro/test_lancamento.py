@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from financeiro.categoria import Categoria
+from financeiro.conta import Conta
 from financeiro.lancamento import Lancamento
 
 
@@ -120,3 +121,23 @@ class TestLancamento:
         lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
         lanc.travar()
         assert lanc.valor_com_sinal() == -900.0
+
+    # --- conta ---
+
+    def test_conta_padrao_e_none(self) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        assert lanc.conta is None
+
+    def test_conta_informada(self) -> None:
+        conta = Conta("Nubank")
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO, conta)
+        assert lanc.conta is conta
+
+    def test_conta_invalida(self) -> None:
+        with pytest.raises(ValueError, match="Conta"):
+            Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO, "Nubank")
+
+    def test_conta_e_somente_leitura(self) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        with pytest.raises(AttributeError):
+            lanc.conta = Conta("Nubank")

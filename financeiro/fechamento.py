@@ -1,3 +1,4 @@
+from financeiro.conta import Conta
 from financeiro.lancamento import Lancamento
 
 
@@ -45,11 +46,29 @@ class Fechamento:
     def saldo(self) -> float:
         return round(self.total_creditos() - self.total_debitos(), 2)
 
+    def saldo_por_conta(self) -> dict[Conta, float]:
+        """Efeito do período em cada conta (créditos − débitos), sem aplicar nada."""
+        efeito: dict[Conta, float] = {}
+        for lancamento in self._lancamentos:
+            conta = lancamento.conta
+            if conta is not None:
+                efeito[conta] = round(efeito.get(conta, 0.0) + lancamento.valor_com_sinal(), 2)
+        return efeito
+
     def fechar(self) -> None:
         if self._fechado:
             raise ValueError("Fechamento já foi fechado")
         for lancamento in self._lancamentos:
+            if lancamento.travado:
+                continue  # já foi aplicado por outro fechamento: não duplica o efeito
             lancamento.travar()
+            conta = lancamento.conta
+            if conta is None:
+                continue
+            if lancamento.eh_debito():
+                conta.debitar(lancamento.valor)
+            else:
+                conta.creditar(lancamento.valor)
         self._fechado = True
 
     def _verificar_aberto(self) -> None:
