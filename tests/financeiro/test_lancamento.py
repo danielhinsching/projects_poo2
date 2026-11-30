@@ -82,3 +82,20 @@ class TestLancamento:
         lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
         with pytest.raises(AttributeError):
             lanc.tipo = Lancamento.CREDITO
+
+    @pytest.mark.parametrize("valor", [float("nan"), float("inf"), float("-inf")])
+    def test_valor_nao_finito_na_criacao(self, valor: float) -> None:
+        with pytest.raises(ValueError, match="finito"):
+            Lancamento("Aluguel", valor, self.data, self.moradia, Lancamento.DEBITO)
+
+    @pytest.mark.parametrize("valor", [float("nan"), float("inf")])
+    def test_setter_rejeita_valor_nao_finito(self, valor: float) -> None:
+        lanc = Lancamento("Aluguel", 900.0, self.data, self.moradia, Lancamento.DEBITO)
+        with pytest.raises(ValueError, match="finito"):
+            lanc.valor = valor
+        assert lanc.valor == 900.0
+
+    @pytest.mark.parametrize("valor", ["10", None, True])
+    def test_valor_de_tipo_invalido(self, valor: object) -> None:
+        with pytest.raises(ValueError):
+            Lancamento("Aluguel", valor, self.data, self.moradia, Lancamento.DEBITO)

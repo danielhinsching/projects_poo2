@@ -53,3 +53,25 @@ class TestConta:
         conta = Conta("Nubank", 100.0)
         with pytest.raises(ValueError):
             conta.debitar(-5.0)
+
+    @pytest.mark.parametrize("valor", [float("nan"), float("inf")])
+    def test_creditar_valor_nao_finito(self, valor: float) -> None:
+        conta = Conta("Nubank", 100.0)
+        with pytest.raises(ValueError, match="finito"):
+            conta.creditar(valor)
+        assert conta.saldo == 100.0
+
+    @pytest.mark.parametrize("valor", [float("nan"), float("inf")])
+    def test_debitar_valor_nao_finito(self, valor: float) -> None:
+        conta = Conta("Nubank", 100.0)
+        with pytest.raises(ValueError, match="finito"):
+            conta.debitar(valor)
+        assert conta.saldo == 100.0
+
+    @pytest.mark.parametrize("saldo", [float("nan"), float("inf"), float("-inf")])
+    def test_saldo_inicial_nao_finito(self, saldo: float) -> None:
+        with pytest.raises(ValueError, match="finito"):
+            Conta("Nubank", saldo)
+
+    def test_saldo_inicial_negativo_e_valido(self) -> None:
+        assert Conta("Cartão", -200.0).saldo == -200.0

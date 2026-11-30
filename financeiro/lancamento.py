@@ -1,3 +1,4 @@
+import math
 from datetime import date
 
 from financeiro.categoria import Categoria
@@ -42,8 +43,15 @@ class Lancamento:
 
     @valor.setter
     def valor(self, valor: float) -> None:
-        if valor <= 0:
-            raise ValueError("Valor do lançamento deve ser positivo (o sinal vem do tipo)")
+        if (
+            not isinstance(valor, (int, float))
+            or isinstance(valor, bool)
+            or not math.isfinite(valor)
+            or valor <= 0
+        ):
+            raise ValueError(
+                "Valor do lançamento deve ser um número finito e positivo (o sinal vem do tipo)"
+            )
         self._valor = float(valor)
 
     @property
