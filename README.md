@@ -74,9 +74,9 @@ projects_poo2/
 | Classe | Responsabilidade |
 | --- | --- |
 | `Categoria` | Classifica lançamentos (Renda, Moradia, Lazer…). Nome obrigatório. |
-| `Conta` | Saldo de uma conta; `creditar` e `debitar` com valor positivo. O saldo só muda por esses métodos. |
-| `Lancamento` | Um movimento com descrição, valor (> 0), data, categoria e tipo (`Lancamento.DEBITO` ou `Lancamento.CREDITO`). O sinal vem do tipo, via `valor_com_sinal()`. |
-| `Fechamento` | Agrupa lançamentos de um período, calcula totais e saldo, e pode ser **fechado**, o que impede adicionar ou remover lançamentos. |
+| `Conta` | Saldo de uma conta; `creditar` e `debitar` com valor finito e positivo. O saldo só muda por esses métodos (e, na prática, quem chama é o `Fechamento.fechar()`). |
+| `Lancamento` | Um movimento com descrição, valor (finito e > 0, sem `nan`/`inf`), data, categoria, tipo (`Lancamento.DEBITO` ou `Lancamento.CREDITO`) e, opcionalmente, uma `Conta`. O sinal vem do tipo, via `valor_com_sinal()`. É **travado** (`travar()`) quando o fechamento fecha: depois disso, `descricao` e `valor` não mudam mais. |
+| `Fechamento` | Agrupa lançamentos de um período, calcula totais e saldo, e pode ser **fechado**. Ao fechar, impede adicionar/remover lançamentos, trava cada lançamento e aplica o efeito dele na `Conta` (crédito → `creditar`, débito → `debitar`). `saldo_por_conta()` mostra esse efeito antes de fechar, sem aplicar. |
 | `Conciliacao` | Confere se débitos e créditos batem (com precisão de centavos). `validar()` lança erro com mensagem detalhada. Pode ser criada a partir de um `Fechamento`. |
 | `Extrato` | Relatório de um mês/ano sobre vários fechamentos: filtra pela data, totaliza, detecta conciliação pendente e gera um `resumo()` em `dict`. |
 
@@ -133,7 +133,7 @@ O que é protegido é a **lista**, não os objetos:
 - O construtor também copia a lista recebida. Alterar depois a lista original não afeta o fechamento.
 - Depois de `fechar()`, `adicionar` e `remover` lançam `ValueError`. A composição do fechamento fica congelada.
 
-Limitação consciente: como os objetos são referenciados, alterar `lancamento.valor` depois do fechamento ainda muda os totais. Por isso `Lancamento` só permite alterar `descricao` e `valor` (com validação), e `tipo`, `data` e `categoria` são somente leitura. Se no futuro for preciso "congelar" os valores, a saída é guardar um resumo dos totais no momento do `fechar()`, sem copiar os lançamentos.
+Como os objetos são referenciados, um lançamento alterado depois do fechamento mudaria os totais. Para impedir isso, o `Fechamento.fechar()` chama `travar()` em cada lançamento, e os setters de `descricao` e `valor` passam a lançar `ValueError`. A composição (lista) e o conteúdo (valores) ficam congelados, sem precisar copiar os lançamentos. Enquanto o período está aberto, editar o valor continua permitido.
 
 **Comparação com o e-commerce:** o `Pedido` faz uma escolha intermediária. Ele referencia o `Produto`, mas copia o preço em `ItemPedido.preco_no_momento`, porque o preço do produto muda com o tempo e o pedido precisa lembrar quanto foi cobrado. Em ambos, a lista interna sai como cópia (`Pedido.itens` → `list(self._itens)`), e o objeto trava alterações num certo estado: o `Pedido` recusa itens fora do status `CRIADO`, e o `Fechamento` recusa alterações depois de `fechar()`.
 
@@ -177,3 +177,18 @@ A comparação usa os valores arredondados em centavos (`round(..., 2)`), para q
 - **Combina as outras classes sem misturá-las:** usa `Fechamento` para obter os lançamentos e `Conciliacao` para detectar pendência, e entrega tudo num `resumo()` em `dict`, pronto para exibir ou serializar.
 
 **Comparação com o e-commerce:** o mais parecido é o histórico do `Cliente` (`Cliente.pedidos`), que reúne vários pedidos. No e-commerce isso ficou como uma lista dentro do cliente, porque não há relatório sobre ela. No financeiro, o relatório tem regras próprias (período, filtro, totais, conciliação), e por isso merece uma classe própria.
+
+### 5. Por que o saldo da `Conta` só muda no fechamento?
+
+- Um lançamento em período aberto ainda é rascunho: pode ser editado ou removido. Se ele já mexesse na conta, cada correção exigiria desfazer e refazer o efeito, e um erro no meio deixaria o saldo inconsistente.
+- Com a aplicação em um único ponto (`fechar()`), o efeito acontece **uma só vez**: fechar duas vezes dá erro, e um lançamento que aparece em dois fechamentos só afeta a conta no primeiro.
+- Quem quer ver o impacto antes usa `Fechamento.saldo_por_conta()`. A interface mostra os dois números: **saldo** (real, depois dos fechamentos) e **previsto** (saldo + efeito do período aberto).
+- Lançamentos sem conta são válidos e só entram nos totais do fechamento.
+
+### 6. Por que o lançamento trava ao fechar?
+
+Fechar um período é afirmar "estes números estão fechados". Se `lancamento.valor = 999` ainda funcionasse depois, os totais e o saldo da conta (já aplicado) divergiriam sem aviso. Travar na hora de fechar mantém a regra no domínio, e não depende de a interface se comportar. O `ValueError` diz que o lançamento pertence a um período fechado.
+
+### 7. Por que a conciliação não bloqueia o fechamento?
+
+Fechar e conciliar são perguntas diferentes: "o período acabou?" e "débitos e créditos batem?". Num orçamento real o saldo do mês quase nunca é zero, então exigir a igualdade impediria fechar quase todo período, e o extrato ficaria sempre vazio. A pendência continua visível: a interface mostra o aviso no período aberto e o `Extrato.resumo()` traz `conciliacao_pendente`. Quem precisar de uma conferência rígida chama `Conciliacao.validar()`.
