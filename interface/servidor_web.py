@@ -92,7 +92,6 @@ class Estado:
         elif nome == "remover":
             self.aberto.remover(self._lancamento(int(dados.get("indice", -1))))
         elif nome == "fechar":
-            Conciliacao.de_fechamento(self.aberto).validar()
             self.aberto.fechar()
             self.fechados.append(self.aberto)
             self.aberto = Fechamento()

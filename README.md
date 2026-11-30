@@ -5,7 +5,7 @@ Exercícios e projetos da disciplina **Programação Orientada a Objetos II**, s
 O repositório tem três pacotes Python independentes:
 
 - **`ecommerce/`**: loja virtual (produto, carrinho, pedido, pagamento). Serve de referência de estilo para os demais.
-- **`financas/`**: **Projeto Financeiro, Módulo 1**. Uma pessoa, sua renda (bolsa e aulas) e um orçamento de gastos.
+- **`financas/`**: **Projeto Financeiro, Módulo 1 (legado, mantido só como histórico; o projeto atual é o `financeiro/`)**. Uma pessoa, sua renda (bolsa e aulas) e um orçamento de gastos.
 - **`financeiro/`**: **Projeto Financeiro, Módulo 2**. Contas, lançamentos de débito e crédito, fechamentos, conciliação e extrato mensal.
 
 O Módulo 2 foi criado como pacote novo para não quebrar o Módulo 1, que continua funcionando e testado.
@@ -37,7 +37,11 @@ projects_poo2/
 │   ├── fechamento.py
 │   ├── conciliacao.py
 │   └── extrato.py
-├── tests/                     # um arquivo de teste por classe + testes de fluxo
+├── interface/                 # tela web local (só usa as classes do financeiro/)
+│   ├── servidor_web.py
+│   └── web/index.html
+├── tests/                     # testes; os do Módulo 2 ficam em tests/financeiro/
+├── main.py                    # python main.py → abre a interface
 ├── requirements.txt
 └── README.md
 ```

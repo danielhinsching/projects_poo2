@@ -81,7 +81,7 @@
       <input name="ano" type="number" placeholder="Ano" required>
       <button class="sec">Consultar</button>
     </form>
-    <pre id="ext" hidden></pre>
+    <div id="ext" style="margin-top:12px"></div>
   </section>
 </main>
 <div id="msg"></div>
@@ -113,8 +113,8 @@ function render(e) {
   $("#t-saldo").textContent = brl(e.saldo);
   const st = $("#status");
   st.className = "status " + (e.conciliada ? "ok" : "pend");
-  st.textContent = e.conciliada ? " Conciliado (débitos = créditos)"
-    : `Não conciliado — diferença de ${brl(Math.abs(e.diferenca))}`;
+  st.textContent = e.conciliada ? "✅ Conciliado (débitos = créditos)"
+    : `⚠️ Pendente de conciliação — diferença de ${brl(Math.abs(e.diferenca))}`;
   $("#lista").innerHTML = e.lancamentos.length
     ? e.lancamentos.map((l, i) => `<tr><td>${l.data.split("-").reverse().join("/")}</td><td>${esc(l.descricao)}</td>
         <td><span class="tag">${esc(l.categoria)}</span></td>
@@ -154,7 +154,20 @@ $("#fechar").onclick = () => enviar("fechar", {}, "Período fechado");
 $("#f-ext").onsubmit = async (ev) => {
   ev.preventDefault();
   const d = await enviar("extrato", Object.fromEntries(new FormData(ev.target)));
-  if (d) { $("#ext").hidden = false; $("#ext").textContent = JSON.stringify(d.extrato, null, 2); }
+  if (d) {
+    const x = d.extrato;
+    $("#ext").innerHTML = `
+      <div class="totais">
+        <div>Período<b>${esc(x.periodo)}</b></div>
+        <div>Lançamentos<b>${x.total_lancamentos}</b></div>
+        <div>Saldo final<b>${brl(x.saldo_final)}</b></div>
+      </div>
+      <div class="totais" style="margin-top:8px">
+        <div>Débitos<b class="deb">${brl(x.total_debitos)}</b></div>
+        <div>Créditos<b class="cred">${brl(x.total_creditos)}</b></div>
+        <div>Conciliação<b>${x.conciliacao_pendente ? "⚠️ Pendente" : "✅ Em dia"}</b></div>
+      </div>`;
+  }
 };
 
 api("estado").then((e) => e && render(e));
