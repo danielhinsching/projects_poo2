@@ -6,6 +6,7 @@ from pathlib import Path
 
 from financeiro.categoria import Categoria
 from financeiro.conciliacao import Conciliacao
+from financeiro.conta import Conta
 from financeiro.extrato import Extrato
 from financeiro.fechamento import Fechamento
 from financeiro.lancamento import Lancamento
@@ -19,6 +20,7 @@ class Estado:
 
     def __init__(self) -> None:
         self.categorias: list[Categoria] = []
+        self.contas: list[Conta] = []
         self.fechados: list[Fechamento] = []
         self.aberto = Fechamento()
 
@@ -28,6 +30,12 @@ class Estado:
                 return categoria
         raise ValueError(f"Categoria {nome!r} não encontrada")
 
+    def _conta(self, nome: str) -> Conta:
+        for conta in self.contas:
+            if conta.nome == nome:
+                return conta
+        raise ValueError(f"Conta {nome!r} não encontrada")
+
     def _lancamento(self, indice: int) -> Lancamento:
         lancamentos = self.aberto.lancamentos
         if not 0 <= indice < len(lancamentos):
@@ -36,8 +44,17 @@ class Estado:
 
     def snapshot(self) -> dict:
         conciliacao = Conciliacao.de_fechamento(self.aberto)
+        efeito = self.aberto.saldo_por_conta()
         return {
             "categorias": [c.nome for c in self.categorias],
+            "contas": [
+                {
+                    "nome": c.nome,
+                    "saldo": round(c.saldo, 2),
+                    "previsto": round(c.saldo + efeito.get(c, 0.0), 2),
+                }
+                for c in self.contas
+            ],
             "lancamentos": [
                 {
                     "descricao": l.descricao,
@@ -45,6 +62,7 @@ class Estado:
                     "data": l.data.isoformat(),
                     "categoria": l.categoria.nome,
                     "tipo": l.tipo,
+                    "conta": l.conta.nome if l.conta else "",
                 }
                 for l in self.aberto.lancamentos
             ],
@@ -74,12 +92,31 @@ class Estado:
                     f"Categoria {categoria.nome!r} possui lançamentos e não pode ser apagada"
                 )
             self.categorias.remove(categoria)
+        elif nome == "conta":
+            try:
+                saldo_inicial = float(dados.get("saldo_inicial") or 0)
+            except (TypeError, ValueError):
+                raise ValueError("Saldo inicial inválido")
+            nova_conta = Conta(dados.get("nome", ""), saldo_inicial)
+            if any(c.nome == nova_conta.nome for c in self.contas):
+                raise ValueError(f"Conta {nova_conta.nome!r} já existe")
+            self.contas.append(nova_conta)
+        elif nome == "remover_conta":
+            conta = self._conta(dados.get("nome", ""))
+            if any(
+                l.conta is conta for f in [self.aberto, *self.fechados] for l in f.lancamentos
+            ):
+                raise ValueError(
+                    f"Conta {conta.nome!r} possui lançamentos e não pode ser apagada"
+                )
+            self.contas.remove(conta)
         elif nome == "lancamento":
             try:
                 valor = float(dados.get("valor"))
                 data = date.fromisoformat(dados.get("data", ""))
             except (TypeError, ValueError):
                 raise ValueError("Valor ou data inválidos")
+            nome_conta = dados.get("conta", "")
             self.aberto.adicionar(
                 Lancamento(
                     dados.get("descricao", ""),
@@ -87,6 +124,7 @@ class Estado:
                     data,
                     self._categoria(dados.get("categoria", "")),
                     dados.get("tipo", ""),
+                    self._conta(nome_conta) if nome_conta else None,
                 )
             )
         elif nome == "remover":
